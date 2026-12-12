@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Telsiz</title>
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Telsiz">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { --bg:#111827; --kart:#1f2937; --cizgi:#374151; --yazi:#f9fafb; --soluk:#9ca3af;
+          --kirmizi:#dc2626; --yesil:#22c55e; --sari:#f59e0b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--yazi);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom); display:flex; flex-direction:column; }
+  .gizli { display:none !important; }
+  h1 { font-size:22px; margin:18px 0 6px; text-align:center; }
+  .alt { color:var(--soluk); font-size:14px; text-align:center; margin:0 0 18px; }
+  form { display:flex; flex-direction:column; gap:12px; max-width:420px; width:100%; margin:0 auto; }
+  label { font-size:14px; color:var(--soluk); display:flex; flex-direction:column; gap:6px; }
+  input { font-size:17px; padding:13px 14px; border-radius:12px; border:1px solid var(--cizgi);
+    background:var(--kart); color:var(--yazi); outline:none; }
+  input:focus { border-color:#60a5fa; }
+  button { font:inherit; border:0; border-radius:12px; padding:14px; font-size:17px; font-weight:600;
+    cursor:pointer; color:white; background:#2563eb; }
+  button.ikincil { background:var(--kart); border:1px solid var(--cizgi); font-weight:500; }
+  button:disabled { opacity:.5; }
+  .hata { color:#fca5a5; font-size:14px; min-height:18px; text-align:center; }
+  .ipucu { background:var(--kart); border:1px solid var(--cizgi); border-radius:12px; padding:12px;
+    font-size:14px; color:var(--soluk); max-width:420px; margin:16px auto 0; line-height:1.45; }
+
+  #oda { flex:1; display:flex; flex-direction:column; max-width:480px; width:100%; margin:0 auto; }
+  .ust { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 0; }
+  .ust .baslik { font-weight:700; font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ust .durum { font-size:13px; color:var(--soluk); }
+  .ust button { padding:9px 12px; font-size:14px; }
+  #kanal { text-align:center; font-size:17px; font-weight:600; padding:12px; border-radius:12px;
+    background:var(--kart); border:1px solid var(--cizgi); min-height:48px; }
+  #kanal.dolu { background:#7f1d1d; border-color:var(--kirmizi); }
+  #kanal.ben { background:#14532d; border-color:var(--yesil); }
+  .ptt-alan { flex:1; display:flex; align-items:center; justify-content:center; padding:20px 0; min-height:260px; }
+  #ptt { width:min(62vw,240px); height:min(62vw,240px); border-radius:50%; font-size:22px; font-weight:800;
+    background:radial-gradient(circle at 35% 30%,#ef4444,#991b1b); box-shadow:0 10px 30px rgba(220,38,38,.35),
+    inset 0 -6px 0 rgba(0,0,0,.25); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+    touch-action:none; transition:transform .08s, box-shadow .08s; line-height:1.25; }
+  #ptt.basili { transform:scale(.95); background:radial-gradient(circle at 35% 30%,#4ade80,#15803d);
+    box-shadow:0 0 0 14px rgba(34,197,94,.25),0 0 60px rgba(34,197,94,.5); }
+  #ptt.mesgul { background:radial-gradient(circle at 35% 30%,#6b7280,#374151); box-shadow:none; }
+  #ptt small { display:block; font-size:13px; font-weight:500; opacity:.85; }
+  .liste-baslik { font-size:13px; color:var(--soluk); margin:4px 2px 6px; }
+  #uyeler { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+  #uyeler li { display:flex; align-items:center; gap:10px; background:var(--kart); border:1px solid var(--cizgi);
+    border-radius:10px; padding:10px 12px; font-size:16px; }
+  .nokta { width:10px; height:10px; border-radius:50%; background:var(--sari); flex:none; }
+  .nokta.bagli { background:var(--yesil); }
+  li.konusuyor { border-color:var(--kirmizi) !important; }
+  li.konusuyor .nokta { background:var(--kirmizi); animation:nabiz .8s infinite; }
+  li .etiket { margin-left:auto; font-size:13px; color:var(--soluk); }
+  @keyframes nabiz { 50% { transform:scale(1.6); opacity:.6; } }
+  #sesAc { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); background:var(--sari); color:#111; }
+</style>
+</head>
+<body>
+
+<!-- ============ GİRİŞ EKRANI ============ -->
+<section id="giris">
+  <h1>📻 Telsiz</h1>
+  <p class="alt">Aynı oda adı ve şifreyi giren herkes birbirini duyar.</p>
+  <form id="girisForm" autocomplete="on">
+    <label>Adın <input id="ad" maxlength="20" required placeholder="Örn: Yasin" autocomplete="nickname"></label>
+    <label>Oda adı <input id="odaAdi" maxlength="40" required placeholder="Örn: ekip" autocapitalize="none"></label>
+    <label>Oda şifresi <input id="sifre" type="password" maxlength="60" required placeholder="Sadece arkadaşlarının bildiği şifre"></label>
+    <button id="baglanBtn" type="submit">Bağlan</button>
+    <div id="girisHata" class="hata"></div>
+  </form>
+  <div id="kurIpucu" class="ipucu gizli">
+    📲 <b>Telefona uygulama olarak kurmak için:</b> Safari'de alttaki <b>Paylaş</b> (⬆️) düğmesine dokun →
+    <b>Ana Ekrana Ekle</b>. Sonra uygulamayı ana ekrandaki <b>Telsiz</b> simgesinden aç.
+  </div>
+</section>
+
+<!-- ============ ODA EKRANI ============ -->
+<section id="oda" class="gizli">
+  <div class="ust">
+    <div style="min-width:0">
+      <div class="baslik" id="odaBaslik">Oda</div>
+      <div class="durum" id="baglantiDurum">Bağlanıyor…</div>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button class="ikincil" id="davetBtn">Davet et</button>
+      <button class="ikincil" id="ayrilBtn">Çık</button>
+    </div>
+  </div>
+  <div id="kanal">Kanal boş</div>
+  <div class="ptt-alan">
+    <button id="ptt">BAS<br>KONUŞ<small>basılı tut</small></button>
+  </div>
+  <div class="liste-baslik" id="kisiSayisi">Odadakiler</div>
+  <ul id="uyeler"></ul>
+</section>
+
+<button id="sesAc" class="gizli">🔊 Sesi açmak için dokun</button>
+
+<script src="peerjs.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
