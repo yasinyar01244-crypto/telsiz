@@ -1,5 +1,5 @@
 // Uygulama dosyalarını önbelleğe alır: önce internetten dener (güncel sürüm), olmazsa önbellekten açar.
-const ONBELLEK = 'telsiz-v1';
+const ONBELLEK = 'telsiz-v2';
 const DOSYALAR = ['./', 'index.html', 'app.js', 'peerjs.min.js', 'manifest.webmanifest',
                   'ikon-192.png', 'ikon-512.png', 'apple-touch-icon.png'];
 

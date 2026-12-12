@@ -101,6 +101,7 @@ async function baglan(ad, odaAdi, sifre) {
   D.kapaniyor = false;
   D.ad = ad; D.odaAdi = odaAdi;
   D.odaAnahtari = 'tlz' + (await sha256(odaAdi.trim().toLowerCase() + '\u0000' + sifre)).slice(0, 32);
+  D.bildirimKanali = 'telsiz-' + (await sha256('bildirim\u0000' + odaAdi.trim().toLowerCase() + '\u0000' + sifre)).slice(0, 24);
 
   sesBaglaminiAc();
   D.akis = await navigator.mediaDevices.getUserMedia({
@@ -333,21 +334,67 @@ function herkeseGonder(veri) {
   }
 }
 
+// ------------------------------------------------------------------ Bildirimler
+// Uygulamayı açık olmayan arkadaşlara bildirim, ücretsiz ntfy servisi üzerinden gider.
+// Arkadaşlar App Store'dan "ntfy" uygulamasını kurup odanın gizli kanalına abone olur.
+// Kanal adı oda adı + şifreden üretilir; şifreyi bilmeyen kanalı bulamaz.
+const BILDIRIM_SUNUCUSU = 'https://ntfy.sh';
+const KONUSMA_BILDIRIM_ARASI = 2 * 60 * 1000; // Aynı kişi en fazla 2 dakikada bir "konuşuyor" bildirimi yollar
+const CAGRI_ARASI = 15 * 1000;
+let sonKonusmaBildirimi = 0, sonCagri = 0;
+
+function odaLinki() {
+  return location.origin + location.pathname + '?oda=' + encodeURIComponent(D.odaAdi);
+}
+
+function bildirimGonder(baslik, mesaj, oncelik) {
+  if (!D.bildirimKanali) return Promise.resolve(false);
+  // Gövde düz metin olarak gönderilir (ek CORS isteği gerekmez); ntfy kök adresine gelen JSON'u tanır.
+  return fetch(BILDIRIM_SUNUCUSU + '/', {
+    method: 'POST',
+    body: JSON.stringify({
+      topic: D.bildirimKanali, title: baslik, message: mesaj,
+      tags: ['studio_microphone'], priority: oncelik || 4, click: odaLinki(),
+    }),
+  }).then((y) => y.ok).catch(() => false);
+}
+
+function konusmaBildirimi() {
+  const simdi = Date.now();
+  if (simdi - sonKonusmaBildirimi < KONUSMA_BILDIRIM_ARASI) return;
+  sonKonusmaBildirimi = simdi;
+  bildirimGonder('📻 ' + D.odaAdi, D.ad + ' telsizde konuşuyor. Dinlemek için dokun.', 4);
+}
+
+async function herkesiCagir() {
+  const simdi = Date.now();
+  if (simdi - sonCagri < CAGRI_ARASI) { bilgi('Biraz bekle, az önce çağrı gönderdin.'); return; }
+  sonCagri = simdi;
+  const ok = await bildirimGonder('📣 Telsiz çağrısı', D.ad + ' seni "' + D.odaAdi + '" odasına çağırıyor!', 5);
+  bilgi(ok ? 'Çağrı gönderildi.' : 'Çağrı gönderilemedi. İnternet bağlantını kontrol et.');
+}
+
+let bilgiZaman = null;
+function bilgi(metin) {
+  const b = $('#bilgi');
+  b.textContent = metin; b.classList.remove('gizli');
+  clearTimeout(bilgiZaman); bilgiZaman = setTimeout(() => b.classList.add('gizli'), 3000);
+}
+
 // ------------------------------------------------------------------ Bas-konuş
-function konusanBaskasi() {
-  for (const u of D.uyeler.values()) if (u.konusuyor) return u;
-  return null;
+// Aynı anda birden fazla kişi konuşabilir: herkesin sesi ayrı ayrı çalınır ve karışır.
+function konusanlar() {
+  return [...D.uyeler.values()].filter((u) => u.konusuyor);
 }
 
 function pttBas() {
   if (D.konusuyorum || !D.akis) return;
   sesBaglaminiAc();
-  const baskasi = konusanBaskasi();
-  if (baskasi) { titret([30, 40, 30]); bip(220, 0.15); return; } // Kanal meşgul
   D.konusuyorum = true;
   mikrofon(true);
   herkeseGonder({ tip: 'konus', aktif: true });
   titret(30);
+  konusmaBildirimi();
   ciz();
 }
 
@@ -412,14 +459,15 @@ function ciz() {
   $('#kisiSayisi').textContent = `Odadakiler (${uyeler.filter((u) => u.bagli).length + 1})`;
 
   const kanal = $('#kanal'), btn = $('#ptt');
-  const baskasi = konusanBaskasi();
+  const digerleri = konusanlar().map((u) => u.ad);
   kanal.className = ''; btn.className = '';
   if (D.konusuyorum) {
-    kanal.textContent = '🎙️ Sen konuşuyorsun'; kanal.className = 'ben'; btn.className = 'basili';
+    kanal.textContent = digerleri.length ? '🎙️ Sen ve ' + digerleri.join(', ') + ' konuşuyor' : '🎙️ Sen konuşuyorsun';
+    kanal.className = 'ben'; btn.className = 'basili';
     btn.innerHTML = 'KONUŞ<br>…<small>bırakınca biter</small>';
-  } else if (baskasi) {
-    kanal.textContent = '🔊 ' + baskasi.ad + ' konuşuyor'; kanal.className = 'dolu'; btn.className = 'mesgul';
-    btn.innerHTML = 'KANAL<br>MEŞGUL<small>' + escapeHtml(baskasi.ad) + ' konuşuyor</small>';
+  } else if (digerleri.length) {
+    kanal.textContent = '🔊 ' + digerleri.join(', ') + ' konuşuyor'; kanal.className = 'dolu';
+    btn.innerHTML = 'BAS<br>KONUŞ<small>sen de katılabilirsin</small>';
   } else {
     kanal.textContent = 'Kanal boş';
     btn.innerHTML = 'BAS<br>KONUŞ<small>basılı tut</small>';
@@ -481,8 +529,18 @@ function basla() {
     for (const u of D.uyeler.values()) if (u.ses) u.ses.play().catch(() => {});
     $('#sesAc').classList.add('gizli');
   });
+  $('#cagirBtn').addEventListener('click', herkesiCagir);
+  $('#bildirimBtn').addEventListener('click', () => {
+    $('#kanalAdi').textContent = D.bildirimKanali;
+    $('#bildirimPencere').classList.remove('gizli');
+  });
+  $('#pencereKapat').addEventListener('click', () => $('#bildirimPencere').classList.add('gizli'));
+  $('#kanalKopyala').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(D.bildirimKanali); bilgi('Kanal adı kopyalandı.'); }
+    catch (_) { bilgi('Kopyalanamadı; kanal adını elle yaz.'); }
+  });
   $('#davetBtn').addEventListener('click', async () => {
-    const url = location.origin + location.pathname + '?oda=' + encodeURIComponent(D.odaAdi);
+    const url = odaLinki();
     const metin = `Telsiz odama katıl! Oda: ${D.odaAdi} (şifreyi ayrıca söyleyeceğim)`;
     try {
       if (navigator.share) await navigator.share({ title: 'Telsiz', text: metin, url });
