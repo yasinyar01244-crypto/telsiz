@@ -1,7 +1,7 @@
 // Uygulama dosyalarını önbelleğe alır: önce internetten en güncel hâlini dener,
 // internet yoksa önbellekteki kopyayı açar.
 // Her yeni sürümde SURUM değişir; telefon bunu fark edip uygulamayı kendiliğinden günceller.
-const SURUM = 'telsiz-v4';
+const SURUM = 'telsiz-v5';
 const DOSYALAR = ['./', 'index.html', 'app.js', 'peerjs.min.js', 'manifest.webmanifest',
                   'ikon-192.png', 'ikon-512.png', 'apple-touch-icon.png'];
 

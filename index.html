@@ -48,6 +48,7 @@
     padding:16px 0; min-height:320px; }
   #surekliBtn { width:min(80vw,300px); padding:15px; border-radius:999px; background:var(--kart);
     border:2px solid var(--cizgi); font-size:17px; }
+  #surekliNot { margin:-6px 0 0; max-width:300px; text-align:center; font-size:13px; color:var(--soluk); line-height:1.4; }
   #surekliBtn.acik { background:#15803d; border-color:var(--yesil); animation:parla 1.6s infinite; }
   @keyframes parla { 50% { box-shadow:0 0 0 8px rgba(34,197,94,.2); } }
   #ptt { width:min(62vw,240px); height:min(62vw,240px); border-radius:50%; font-size:22px; font-weight:800;
@@ -128,6 +129,8 @@
   <div class="ptt-alan">
     <button id="ptt">BAS<br>KONUŞ<small>basılı tut</small></button>
     <button id="surekliBtn">🎙️  Sürekli konuş</button>
+    <p id="surekliNot" class="gizli">Ekranı kilitlersen ya da uygulamayı alta alırsan iPhone mikrofonu durdurur.
+      Geri dönünce sürekli konuşma kendiliğinden devam eder.</p>
   </div>
   <div class="liste-baslik" id="kisiSayisi">Odadakiler</div>
   <ul id="uyeler"></ul>

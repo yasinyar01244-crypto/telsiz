@@ -104,9 +104,7 @@ async function baglan(ad, odaAdi, sifre) {
   D.bildirimKanali = 'telsiz-' + (await sha256('bildirim\u0000' + odaAdi.trim().toLowerCase() + '\u0000' + sifre)).slice(0, 24);
 
   sesBaglaminiAc();
-  D.akis = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false,
-  });
+  D.akis = await mikrofonAl();
   mikrofon(false);
 
   D.benimId = D.odaAnahtari + '-' + rastgele(8);
@@ -116,6 +114,76 @@ async function baglan(ad, odaAdi, sifre) {
   durumYaz('Odaya bağlanılıyor…');
   ekranKilidiniEngelle();
   lobiyeKatil();
+  aktifKaydet();
+}
+
+function mikrofonAl() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false,
+  }).then((akis) => { akis.getAudioTracks().forEach(izDinle); return akis; });
+}
+
+function izDinle(iz) {
+  iz.addEventListener('ended', () => { if (document.visibilityState === 'visible') mikrofonuYenile(); });
+}
+
+// iPhone, uygulama alta alınınca / ekran kilitlenince mikrofonu durdurur.
+// Geri dönünce mikrofonu yeniden açar ve herkese giden sesi yeni mikrofona bağlarız;
+// "Sürekli konuş" açıksa kaldığı yerden devam eder.
+let mikrofonYenileniyor = false;
+async function mikrofonuYenile() {
+  if (D.kapaniyor || mikrofonYenileniyor || !D.akis) return;
+  const iz = D.akis.getAudioTracks()[0];
+  if (iz && iz.readyState === 'live' && !iz.muted) return;
+  mikrofonYenileniyor = true;
+  try {
+    const yeni = await mikrofonAl();
+    if (D.kapaniyor) { yeni.getTracks().forEach((t) => t.stop()); return; }
+    const yeniIz = yeni.getAudioTracks()[0];
+    yeniIz.enabled = D.konusuyorum;
+    for (const u of D.uyeler.values()) {
+      const pc = u.cagri && u.cagri.peerConnection;
+      if (!pc) continue;
+      const gonderici = pc.getSenders().find((s) => (s.track ? s.track.kind === 'audio' : true));
+      if (gonderici) await gonderici.replaceTrack(yeniIz).catch(() => {});
+    }
+    const eski = D.akis;
+    D.akis = yeni;
+    eski.getTracks().forEach((t) => t.stop());
+    if (D.surekli && !D.konusuyorum) pttBas();
+  } catch (e) {
+    bilgi('Mikrofon yeniden açılamadı. Sürekli konuş düğmesine tekrar dokun.');
+  } finally {
+    mikrofonYenileniyor = false;
+  }
+}
+
+// ------------------------------------------------------------------ Kaldığın yerden devam
+// Odadayken uygulama kapanırsa (iPhone arka planda kapatabilir), tekrar açınca
+// 30 dakika içindeyse odaya ve sürekli konuşmaya kendiliğinden geri dön.
+const AKTIF = 'telsizAktif';
+const DEVAM_SURESI = 30 * 60 * 1000;
+function aktifKaydet() {
+  if (D.kapaniyor) return;
+  try { localStorage.setItem(AKTIF, JSON.stringify({ zaman: Date.now(), surekli: !!D.surekli })); } catch (_) {}
+}
+function aktifSil() { try { localStorage.removeItem(AKTIF); } catch (_) {} }
+
+async function kaldiginYerdenDevam() {
+  if (!D.kapaniyor) return;
+  let aktif, kayit;
+  try {
+    aktif = JSON.parse(localStorage.getItem(AKTIF) || 'null');
+    kayit = JSON.parse(localStorage.getItem('telsiz') || '{}');
+  } catch (_) { return; }
+  if (!aktif || Date.now() - aktif.zaman > DEVAM_SURESI) return;
+  if (!kayit.ad || !kayit.oda || !kayit.sifre) return;
+  const linkOda = params.get('oda');
+  if (linkOda && linkOda.trim().toLowerCase() !== kayit.oda.trim().toLowerCase()) return;
+  if (await girisYap(kayit.ad, kayit.oda, kayit.sifre)) {
+    if (aktif.surekli && !D.surekli) surekliDegistir();
+    bilgi(aktif.surekli ? 'Odaya geri döndün, sürekli konuşma devam ediyor.' : 'Odaya geri döndün.');
+  }
 }
 
 function ayril() {
@@ -313,6 +381,7 @@ function veriGeldi(u, v) {
 const ZAMAN_ASIMI = 8000;
 setInterval(() => {
   if (D.kapaniyor) return;
+  aktifKaydet();
   const simdi = Date.now();
   herkeseGonder({ tip: 'ping' });
   for (const u of [...D.uyeler.values()]) {
@@ -420,6 +489,7 @@ function surekliDegistir() {
     D.surekli = true;
     if (!D.konusuyorum) pttBas();
   }
+  aktifKaydet();
   ciz();
 }
 
@@ -481,6 +551,7 @@ function ciz() {
   const sb = $('#surekliBtn');
   sb.classList.toggle('acik', !!D.surekli);
   sb.textContent = D.surekli ? '⏹  Sürekli konuşmayı kapat' : '🎙️  Sürekli konuş';
+  $('#surekliNot').classList.toggle('gizli', !D.surekli);
   if (D.surekli) {
     kanal.textContent = digerleri.length ? '🎙️ Mikrofonun açık · ' + digerleri.join(', ') + ' de konuşuyor' : '🎙️ Mikrofonun sürekli açık';
     kanal.className = 'ben'; btn.className = 'basili';
@@ -505,16 +576,43 @@ async function ekranKilidiniEngelle() {
   try { if ('wakeLock' in navigator) D.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || D.kapaniyor) return;
+  if (document.visibilityState === 'hidden') { aktifKaydet(); return; }
+  if (D.kapaniyor) { kaldiginYerdenDevam(); return; }
+  setTimeout(mikrofonuYenile, 600);
   ekranKilidiniEngelle();
   sesBaglaminiAc();
   for (const u of D.uyeler.values()) if (u.ses) u.ses.play().catch(() => {});
   if (D.peer && D.peer.disconnected && !D.peer.destroyed) D.peer.reconnect();
   if (D.lobiBag && Date.now() - D.lobiSon > ZAMAN_ASIMI) lobiKayboldu(D.lobiBag);
 });
-window.addEventListener('pagehide', () => { if (!D.kapaniyor) ayril(); });
+window.addEventListener('pagehide', () => { if (!D.kapaniyor) { aktifKaydet(); ayril(); } });
+window.addEventListener('pageshow', (e) => { if (e.persisted) kaldiginYerdenDevam(); });
 
 // ------------------------------------------------------------------ Başlangıç
+let girisSuruyor = false;
+async function girisYap(ad, oda, sifre) {
+  if (girisSuruyor) return false;
+  girisSuruyor = true;
+  $('#girisHata').textContent = '';
+  $('#baglanBtn').disabled = true; $('#baglanBtn').textContent = 'Bağlanıyor…';
+  try {
+    localStorage.setItem('telsiz', JSON.stringify({ ad, oda, sifre }));
+    await baglan(ad, oda, sifre);
+    return true;
+  } catch (err) {
+    console.error(err);
+    ayril();
+    $('#girisHata').textContent =
+      err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+        ? 'Mikrofon izni verilmedi. Ayarlar → Safari → Mikrofon\'dan izin ver.'
+        : 'Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.';
+    return false;
+  } finally {
+    girisSuruyor = false;
+    $('#baglanBtn').disabled = false; $('#baglanBtn').textContent = 'Bağlan';
+  }
+}
+
 function basla() {
   const kayit = JSON.parse(localStorage.getItem('telsiz') || '{}');
   $('#ad').value = kayit.ad || '';
@@ -526,28 +624,13 @@ function basla() {
   const kurulu = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (ios && !kurulu) $('#kurIpucu').classList.remove('gizli');
 
-  $('#girisForm').addEventListener('submit', async (e) => {
+  $('#girisForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const ad = $('#ad').value.trim(), oda = $('#odaAdi').value.trim(), sifre = $('#sifre').value;
-    if (!ad || !oda || !sifre) return;
-    $('#girisHata').textContent = '';
-    $('#baglanBtn').disabled = true; $('#baglanBtn').textContent = 'Bağlanıyor…';
-    try {
-      localStorage.setItem('telsiz', JSON.stringify({ ad, oda, sifre }));
-      await baglan(ad, oda, sifre);
-    } catch (err) {
-      console.error(err);
-      ayril();
-      $('#girisHata').textContent =
-        err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')
-          ? 'Mikrofon izni verilmedi. Ayarlar → Safari → Mikrofon\'dan izin ver.'
-          : 'Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.';
-    } finally {
-      $('#baglanBtn').disabled = false; $('#baglanBtn').textContent = 'Bağlan';
-    }
+    if (ad && oda && sifre) girisYap(ad, oda, sifre);
   });
 
-  $('#ayrilBtn').addEventListener('click', () => { ayril(); if (guncellemeHazir) location.reload(); });
+  $('#ayrilBtn').addEventListener('click', () => { aktifSil(); ayril(); if (guncellemeHazir) location.reload(); });
   $('#sesAc').addEventListener('click', () => {
     sesBaglaminiAc();
     for (const u of D.uyeler.values()) if (u.ses) u.ses.play().catch(() => {});
@@ -572,6 +655,7 @@ function basla() {
     } catch (_) {}
   });
   pttKur();
+  kaldiginYerdenDevam();
 
   otomatikGuncelleme();
 }
