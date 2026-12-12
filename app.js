@@ -120,7 +120,8 @@ async function baglan(ad, odaAdi, sifre) {
 
 function ayril() {
   D.kapaniyor = true;
-  if (D.konusuyorum) pttBirak();
+  D.surekli = false;
+  if (D.konusuyorum) pttBirak(true);
   for (const id of [...D.uyeler.keys()]) uyeSil(id);
   try { D.lobiBag && D.lobiBag.close(); } catch (_) {}
   try { D.lobiPeer && D.lobiPeer.destroy(); } catch (_) {}
@@ -398,12 +399,27 @@ function pttBas() {
   ciz();
 }
 
-function pttBirak() {
+// zorla=true değilse, "Sürekli konuş" açıkken bas-konuş düğmesini bırakmak mikrofonu kapatmaz
+function pttBirak(zorla) {
   if (!D.konusuyorum) return;
+  if (D.surekli && zorla !== true) return;
   D.konusuyorum = false;
   // Son hecenin kesilmemesi için mikrofonu biraz sonra kapat
   setTimeout(() => { if (!D.konusuyorum) mikrofon(false); }, 250);
   herkeseGonder({ tip: 'konus', aktif: false });
+  ciz();
+}
+
+// "Sürekli konuş": bir dokunuşla mikrofon açık kalır, tekrar dokununca kapanır
+function surekliDegistir() {
+  if (!D.akis) return;
+  if (D.surekli) {
+    D.surekli = false;
+    pttBirak(true);
+  } else {
+    D.surekli = true;
+    if (!D.konusuyorum) pttBas();
+  }
   ciz();
 }
 
@@ -414,14 +430,15 @@ function pttKur() {
     try { btn.setPointerCapture(e.pointerId); } catch (_) {}
     pttBas();
   });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ad) => btn.addEventListener(ad, pttBirak));
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ad) => btn.addEventListener(ad, () => pttBirak()));
+  $('#surekliBtn').addEventListener('click', surekliDegistir);
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
   // Bilgisayarda boşluk tuşu ile de çalışsın
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !e.repeat && !$('#oda').classList.contains('gizli')) { e.preventDefault(); pttBas(); }
   });
   document.addEventListener('keyup', (e) => { if (e.code === 'Space') pttBirak(); });
-  window.addEventListener('blur', pttBirak);
+  window.addEventListener('blur', () => pttBirak());
 }
 
 // ------------------------------------------------------------------ Ekran
@@ -461,7 +478,14 @@ function ciz() {
   const kanal = $('#kanal'), btn = $('#ptt');
   const digerleri = konusanlar().map((u) => u.ad);
   kanal.className = ''; btn.className = '';
-  if (D.konusuyorum) {
+  const sb = $('#surekliBtn');
+  sb.classList.toggle('acik', !!D.surekli);
+  sb.textContent = D.surekli ? '⏹  Sürekli konuşmayı kapat' : '🎙️  Sürekli konuş';
+  if (D.surekli) {
+    kanal.textContent = digerleri.length ? '🎙️ Mikrofonun açık · ' + digerleri.join(', ') + ' de konuşuyor' : '🎙️ Mikrofonun sürekli açık';
+    kanal.className = 'ben'; btn.className = 'basili';
+    btn.innerHTML = 'MİKROFON<br>AÇIK<small>sürekli konuşuyorsun</small>';
+  } else if (D.konusuyorum) {
     kanal.textContent = digerleri.length ? '🎙️ Sen ve ' + digerleri.join(', ') + ' konuşuyor' : '🎙️ Sen konuşuyorsun';
     kanal.className = 'ben'; btn.className = 'basili';
     btn.innerHTML = 'KONUŞ<br>…<small>bırakınca biter</small>';

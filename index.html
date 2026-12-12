@@ -44,7 +44,12 @@
     background:var(--kart); border:1px solid var(--cizgi); min-height:48px; }
   #kanal.dolu { background:#7f1d1d; border-color:var(--kirmizi); }
   #kanal.ben { background:#14532d; border-color:var(--yesil); }
-  .ptt-alan { flex:1; display:flex; align-items:center; justify-content:center; padding:20px 0; min-height:260px; }
+  .ptt-alan { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+    padding:16px 0; min-height:320px; }
+  #surekliBtn { width:min(80vw,300px); padding:15px; border-radius:999px; background:var(--kart);
+    border:2px solid var(--cizgi); font-size:17px; }
+  #surekliBtn.acik { background:#15803d; border-color:var(--yesil); animation:parla 1.6s infinite; }
+  @keyframes parla { 50% { box-shadow:0 0 0 8px rgba(34,197,94,.2); } }
   #ptt { width:min(62vw,240px); height:min(62vw,240px); border-radius:50%; font-size:22px; font-weight:800;
     background:radial-gradient(circle at 35% 30%,#ef4444,#991b1b); box-shadow:0 10px 30px rgba(220,38,38,.35),
     inset 0 -6px 0 rgba(0,0,0,.25); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
@@ -122,6 +127,7 @@
   </div>
   <div class="ptt-alan">
     <button id="ptt">BAS<br>KONUŞ<small>basılı tut</small></button>
+    <button id="surekliBtn">🎙️  Sürekli konuş</button>
   </div>
   <div class="liste-baslik" id="kisiSayisi">Odadakiler</div>
   <ul id="uyeler"></ul>
