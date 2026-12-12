@@ -547,7 +547,7 @@ function basla() {
     }
   });
 
-  $('#ayrilBtn').addEventListener('click', ayril);
+  $('#ayrilBtn').addEventListener('click', () => { ayril(); if (guncellemeHazir) location.reload(); });
   $('#sesAc').addEventListener('click', () => {
     sesBaglaminiAc();
     for (const u of D.uyeler.values()) if (u.ses) u.ses.play().catch(() => {});
@@ -573,6 +573,28 @@ function basla() {
   });
   pttKur();
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  otomatikGuncelleme();
 }
+// ------------------------------------------------------------------ Otomatik güncelleme
+// Ana ekrana eklenmiş uygulama her açılışta ve 5 dakikada bir yeni sürüm var mı diye bakar.
+// Yeni sürüm gelince: giriş ekranındaysan hemen yenilenir; odadaysan seni kesmemek için
+// "Çık"a basınca yenilenir.
+let guncellemeHazir = false;
+function otomatikGuncelleme() {
+  if (!('serviceWorker' in navigator)) return;
+  const ilkKurulum = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((kayit) => {
+    const kontrolEt = () => kayit.update().catch(() => {});
+    setInterval(kontrolEt, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kontrolEt(); });
+    window.addEventListener('online', kontrolEt);
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (ilkKurulum || guncellemeHazir) return; // İlk kurulumda yenilemeye gerek yok
+    guncellemeHazir = true;
+    if (D.kapaniyor) location.reload();
+    else bilgi('Yeni sürüm indi. Odadan çıkınca yüklenecek.');
+  });
+}
+
 basla();
